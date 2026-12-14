@@ -1,18 +1,21 @@
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
+cat << 'EOF' > index.js
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
 const qrcode = require('qrcode-terminal');
 const axios = require('axios');
 const pino = require('pino');
 
-// API Key Groq Anda
 const GROQ_API_KEY = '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';
+const GROQ_URL = 'https://groq.com' + '/openai/v1/chat/completions';
 
 async function connectToWhatsApp() {
     const { state, saveCreds } = await useMultiFileAuthState('auth_info');
+    const { version } = await fetchLatestBaileysVersion();
 
     const sock = makeWASocket({
+        version,
         logger: pino({ level: 'silent' }),
-        printQRInTerminal: true,
-        auth: state
+        auth: state,
+        browser: ['Ubuntu', 'Chrome', '20.0.04']
     });
 
     sock.ev.on('creds.update', saveCreds);
@@ -26,8 +29,9 @@ async function connectToWhatsApp() {
         }
 
         if (connection === 'close') {
-            const shouldReconnect = (lastDisconnect?.error)?.output?.statusCode !== DisconnectReason.loggedOut;
-            console.log('Koneksi terputus, mencoba menghubungkan kembali...', shouldReconnect);
+            const statusCode = (lastDisconnect?.error)?.output?.statusCode;
+            const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+            console.log('Koneksi terputus (Kode:', statusCode, '), mencoba menghubungkan kembali...', shouldReconnect);
             if (shouldReconnect) {
                 connectToWhatsApp();
             }
@@ -41,7 +45,7 @@ async function connectToWhatsApp() {
 
         for (const msg of messages) {
             if (!msg.message || msg.key.remoteJid === 'status@broadcast') continue;
-            if (msg.key.remoteJid.endsWith('@g.us')) continue; // Abaikan grup
+            if (msg.key.remoteJid.endsWith('@g.us')) continue;
 
             const textMessage = msg.message?.conversation ||
                                 msg.message?.extendedTextMessage?.text ||
@@ -54,10 +58,8 @@ async function connectToWhatsApp() {
 
             try {
                 console.log('⚡ Memproses balasan via Groq Cloud API...');
-
-                // Panggil Groq API menggunakan model Llama-3.3-70b-versatile
                 const response = await axios.post(
-                    'https://api.groq.com/openai/v1/chat/completions',
+                    GROQ_URL,
                     {
                         model: 'llama-3.3-70b-versatile',
                         messages: [
@@ -93,3 +95,4 @@ async function connectToWhatsApp() {
 }
 
 connectToWhatsApp();
+EOF
